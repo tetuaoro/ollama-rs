@@ -169,17 +169,28 @@ impl Ollama {
 
         let s = stream! {
             let mut result = String::new();
+            let mut thinking = String::new();
 
             while let Some(item) = resp_stream.try_next().await.unwrap() {
-                let mut item = item;
+                let item = item;
                 let msg_part = item.message.content.clone();
 
                 result.push_str(&msg_part);
+                if let Some(t) = &item.message.thinking {
+                    thinking.push_str(t);
+                }
 
                 if item.done {
-                    item.message.content = result.clone();
-                    history.lock().unwrap().push(ChatMessage::assistant(result.clone()));
+                    let full_message = ChatMessage {
+                        role: MessageRole::Assistant,
+                        content: result.clone(),
+                        tool_calls: item.message.tool_calls.clone(),
+                        images: item.message.images.clone(),
+                        thinking: if thinking.is_empty() { None } else { Some(thinking.clone()) },
+                    };
+                    history.lock().unwrap().push(full_message);
                     result.clear();
+                    thinking.clear();
                 }
 
                 yield Ok(item);
